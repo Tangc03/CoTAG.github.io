@@ -5,141 +5,429 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CoTAG: Post-Training Visual Autoregressive Models in Native Code Space</title>
 <meta name="description" content="CoTAG trains code-space reward models on visual codes and post-trains autoregressive image generators with Code-Space GRPO and Code-Space MOPD, without rendering images during RL.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f5fe0'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='34' font-weight='700' fill='white' text-anchor='middle'%3EC%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --text: #1f2328;
-    --muted: #59636e;
-    --accent: #b5472c;
-    --accent-dark: #8f3822;
-    --line: #d9dee4;
-    --bg-soft: #f6f8fa;
-    --highlight: #eef2f6;
+    --ink: #16233b;
+    --muted: #5b6b80;
+    --accent: #2f5fe0;
+    --accent-deep: #1e46b8;
+    --accent-soft: #eef3fe;
+    --gold: #a8842c;
+    --gold-soft: #faf5e8;
+    --line: #e3e8ef;
+    --bg-soft: #f7f9fc;
+    --card: #ffffff;
+    --gain: #b42318;
+    --gain-soft: #fdecea;
+    --code-bg: #0f1a2e;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(22,35,59,.05), 0 8px 28px -12px rgba(22,35,59,.14);
+    --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", Helvetica, Arial, sans-serif;
+    --font-head: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
   body {
     margin: 0;
-    color: var(--text);
+    color: var(--ink);
     background: #fff;
-    font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", Helvetica, Arial, sans-serif;
+    font: 16.5px/1.7 var(--font-body);
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
-  header.hero { padding: 64px 0 36px; text-align: center; }
-  h1 { font-size: 2.3rem; line-height: 1.2; margin: 0 0 18px; letter-spacing: -0.01em; }
-  h1 span { color: var(--accent); }
-  .authors { font-size: 1.1rem; margin: 0 0 6px; }
-  .links { margin: 28px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-  .btn {
-    display: inline-block; padding: 10px 20px; border-radius: 8px; font-weight: 600;
-    border: 1px solid var(--accent); color: var(--accent); background: #fff;
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- nav ---------- */
+  nav {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(255,255,255,.86);
+    -webkit-backdrop-filter: saturate(1.6) blur(12px);
+    backdrop-filter: saturate(1.6) blur(12px);
+    border-bottom: 1px solid var(--line);
   }
-  .btn:hover { background: var(--accent); color: #fff; text-decoration: none; }
-  .btn.solid { background: var(--accent); color: #fff; }
-  .btn.solid:hover { background: var(--accent-dark); }
-  .btn.disabled { border-color: var(--line); color: var(--muted); background: var(--bg-soft); cursor: default; }
-  .btn.disabled:hover { background: var(--bg-soft); }
-  figure { margin: 0; }
-  figure img { width: 100%; height: auto; display: block; }
-  figcaption { color: var(--muted); font-size: 0.92rem; margin-top: 10px; text-align: left; }
-  section { padding: 44px 0; border-top: 1px solid var(--line); }
-  section h2 { font-size: 1.6rem; margin: 0 0 18px; }
-  section h3 { font-size: 1.15rem; margin: 26px 0 8px; }
+  nav .wrap { display: flex; align-items: center; gap: 20px; height: 58px; }
+  .brand { font-family: var(--font-head); font-weight: 700; font-size: 1.12rem; color: var(--ink); letter-spacing: .01em; }
+  .brand:hover { text-decoration: none; }
+  .brand i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin-right: 8px; }
+  .nav-links { display: flex; gap: 4px; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-links a {
+    color: var(--muted); font-size: .9rem; font-weight: 500; white-space: nowrap;
+    padding: 6px 11px; border-radius: 999px;
+  }
+  .nav-links a:hover { color: var(--ink); background: var(--bg-soft); text-decoration: none; }
+  .nav-links a.active { color: var(--accent-deep); background: var(--accent-soft); }
+
+  /* ---------- hero ---------- */
+  header.hero {
+    position: relative; overflow: hidden; text-align: center;
+    padding: 76px 0 52px;
+    background:
+      radial-gradient(720px 340px at 18% -8%, rgba(47,95,224,.10), transparent 65%),
+      radial-gradient(680px 320px at 85% -12%, rgba(168,132,44,.12), transparent 65%),
+      linear-gradient(#fbfcff, #fff);
+    border-bottom: 1px solid var(--line);
+  }
+  .kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: .8rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--accent-deep); background: var(--accent-soft);
+    border: 1px solid #d8e3fb; border-radius: 999px; padding: 5px 14px; margin-bottom: 22px;
+  }
+  h1 {
+    font-family: var(--font-head);
+    font-size: clamp(1.75rem, 4.2vw, 2.7rem);
+    line-height: 1.22; font-weight: 700; letter-spacing: -.015em;
+    margin: 0 auto 14px; max-width: 880px;
+  }
+  h1 .name {
+    background: linear-gradient(100deg, var(--accent) 20%, #6a4fd0 90%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tagline { color: var(--muted); font-size: 1.02rem; margin: 0 auto 22px; max-width: 700px; }
+  .tagline b { color: var(--ink); font-weight: 600; }
+  .authors { font-size: 1.06rem; margin: 0 0 6px; font-weight: 500; line-height: 2; }
+  .authors a { color: var(--ink); border-bottom: 1px dotted #b9c4d4; }
+  .authors a:hover { color: var(--accent); text-decoration: none; border-bottom-color: var(--accent); }
+  .authors sup, .affil sup, .fnote sup { color: var(--muted); font-size: .68em; font-weight: 500; }
+  .authors .gap { display: inline-block; width: 14px; }
+  .affil { color: var(--muted); font-size: .92rem; margin: 0 0 4px; line-height: 1.8; }
+  .affil .gap { display: inline-block; width: 16px; }
+  .fnote { color: var(--muted); font-size: .82rem; margin: 0; }
+  .links { margin: 26px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 10px 22px; border-radius: 999px; font-weight: 600; font-size: .96rem;
+    background: var(--ink); color: #fff; border: 1px solid var(--ink);
+    box-shadow: 0 2px 10px -4px rgba(22,35,59,.5);
+    transition: transform .15s ease, background .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { background: #24344f; text-decoration: none; transform: translateY(-1px); box-shadow: 0 6px 16px -6px rgba(22,35,59,.5); }
+  .btn svg { width: 17px; height: 17px; fill: currentColor; flex: none; }
+  .btn.ghost { background: #fff; color: var(--ink); border-color: #cdd6e2; box-shadow: none; }
+  .btn.ghost:hover { background: var(--bg-soft); border-color: var(--ink); }
+  .chips { margin: 26px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  .chip {
+    font-size: .84rem; font-weight: 600; color: var(--muted);
+    background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px;
+  }
+  .chip b { color: var(--accent-deep); font-weight: 700; }
+  .chip.gold b { color: var(--gold); }
+
+  /* ---------- sections ---------- */
+  main { padding-bottom: 8px; }
+  section { padding: 52px 0 48px; }
+  section + section { border-top: 1px solid var(--line); }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin: 0 0 22px; }
+  .sec-head .no {
+    font-family: var(--font-head); font-size: .85rem; font-weight: 600;
+    color: var(--accent); letter-spacing: .1em;
+  }
+  h2 {
+    font-family: var(--font-head); font-size: 1.62rem; font-weight: 700;
+    letter-spacing: -.01em; margin: 0; line-height: 1.3;
+  }
+  h3 { font-family: var(--font-head); font-size: 1.12rem; font-weight: 600; margin: 30px 0 12px; }
   p { margin: 0 0 14px; }
-  .teaser { padding: 8px 0 36px; }
-  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 22px; }
-  .card { background: var(--bg-soft); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
-  .card h3 { margin: 0 0 8px; font-size: 1.05rem; }
-  .card p { margin: 0; font-size: 0.95rem; }
-  .card b { color: var(--accent); }
+  .abstract p { text-align: justify; hyphens: auto; }
+  .lead { color: var(--muted); }
+
+  /* ---------- figures ---------- */
+  figure { margin: 0; }
+  .fig-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 18px; overflow: hidden;
+  }
+  .fig-card img {
+    width: 100%; height: auto; display: block; border-radius: 6px; cursor: zoom-in;
+  }
+  figcaption { color: var(--muted); font-size: .92rem; line-height: 1.6; margin-top: 14px; }
+  figcaption b { color: var(--ink); }
+  .teaser { padding: 40px 0 6px; }
+
+  /* ---------- method cards ---------- */
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 22px; }
+  .card {
+    position: relative; background: var(--bg-soft); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 20px 20px 18px;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: var(--shadow); border-color: #cfd9e6; background: #fff; }
+  .card .step {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 9px; margin-bottom: 12px;
+    font-family: var(--font-head); font-weight: 700; font-size: .92rem;
+    color: #fff; background: var(--accent);
+  }
+  .card:nth-child(2) .step { background: #6a4fd0; }
+  .card:nth-child(3) .step { background: var(--gold); }
+  .card h3 { margin: 0 0 8px; font-size: 1.02rem; }
+  .card p { margin: 0; font-size: .93rem; color: #3c4a5e; }
+
+  /* ---------- tables ---------- */
+  .table-card {
+    border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden; margin: 6px 0 10px; background: #fff;
+  }
   .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; margin: 8px 0 6px; }
-  th, td { padding: 9px 12px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+  th, td { padding: 10px 10px; text-align: center; border-bottom: 1px solid #edf1f6; white-space: nowrap; }
   th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
-  thead th { border-bottom: 2px solid var(--text); font-weight: 600; }
-  tr.group td { text-align: left; color: var(--muted); font-style: italic; font-size: 0.9rem; padding-top: 16px; border-bottom: none; }
-  tr.ours td { background: var(--highlight); font-weight: 600; }
+  thead th {
+    background: var(--bg-soft); color: var(--ink); font-weight: 600; font-size: .88rem;
+    border-bottom: 1px solid var(--line); letter-spacing: .01em;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: #fbfcfe; }
+  tr.group td {
+    text-align: left; color: var(--muted); font-size: .8rem; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .07em;
+    background: #fbfcfe; padding: 8px 14px; border-bottom: 1px solid #edf1f6;
+  }
+  tr.ours td { background: var(--accent-soft); font-weight: 600; }
+  tr.ours:hover td { background: #e5edfd; }
+  tr.ours td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   td.best { font-weight: 700; }
   td.second { font-style: italic; }
-  .gain { color: #b42318; font-size: 0.82rem; font-weight: 500; margin-left: 4px; }
-  .table-note { color: var(--muted); font-size: 0.9rem; margin: 0; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin: 18px 0 6px; text-align: center; }
-  .stat { border: 1px solid var(--line); border-radius: 10px; padding: 18px 12px; }
-  .stat .num { display: block; font-size: 2.1rem; font-weight: 700; color: var(--accent); line-height: 1.2; }
-  .stat .lbl { color: var(--muted); font-size: 0.92rem; }
-  .two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px; align-items: start; }
-  pre {
-    background: #1f2328; color: #e6edf3; padding: 18px 20px; border-radius: 10px;
-    overflow-x: auto; font: 0.86rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 0;
+  .gain {
+    color: var(--gain); background: var(--gain-soft); font-size: .74rem; font-weight: 600;
+    border-radius: 999px; padding: 1px 6px; margin-left: 5px; vertical-align: 1px;
   }
-  pre .c { color: #8b949e; }
-  code.inline { background: var(--bg-soft); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 0.88em; }
-  ul.tight { margin: 0 0 10px; padding-left: 20px; }
-  ul.tight li { margin-bottom: 4px; }
-  footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--muted); font-size: 0.9rem; text-align: center; }
-  @media (max-width: 800px) {
-    h1 { font-size: 1.7rem; }
-    .cards, .stats, .two { grid-template-columns: 1fr; }
-    header.hero { padding-top: 40px; }
+  .table-note { color: var(--muted); font-size: .88rem; margin: 0; }
+  .table-note .gain { margin-left: 0; }
+
+  /* ---------- stats / cost ---------- */
+  .two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; align-items: start; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 0 0 16px; text-align: center; }
+  .stat {
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 10px 14px; box-shadow: var(--shadow);
+  }
+  .stat .num {
+    display: block; font-family: var(--font-head); font-size: 1.9rem; font-weight: 700;
+    color: var(--accent-deep); line-height: 1.15; letter-spacing: -.02em;
+  }
+  .stat .lbl { color: var(--muted); font-size: .84rem; line-height: 1.45; display: block; margin-top: 5px; }
+  .cost-note { font-size: .93rem; color: #3c4a5e; }
+
+  /* ---------- qualitative gallery ---------- */
+  .more-qual { margin-top: 20px; }
+  .more-qual summary {
+    cursor: pointer; font-weight: 600; font-size: .95rem; color: var(--accent-deep);
+    background: var(--accent-soft); border: 1px solid #d8e3fb; border-radius: 10px;
+    padding: 10px 16px; list-style: none; display: flex; align-items: center; gap: 8px;
+  }
+  .more-qual summary::-webkit-details-marker { display: none; }
+  .more-qual summary::before { content: "+"; font-weight: 700; font-size: 1.05rem; line-height: 1; }
+  .more-qual[open] summary::before { content: "\2212"; }
+  .more-qual summary:hover { background: #e5edfd; }
+  .qual-stack { display: grid; gap: 16px; margin-top: 16px; }
+
+  /* ---------- star history & visitors ---------- */
+  .star-card {
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 18px; overflow: hidden;
+  }
+  .star-card img { width: 100%; height: auto; display: block; border-radius: 6px; }
+  .visitors-card {
+    max-width: 620px; margin: 6px auto 0; padding: 22px 22px 18px; text-align: center;
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .visitors-count { min-height: 1.5em; margin-bottom: 14px; color: var(--ink); font-weight: 700; font-size: 1.05rem; }
+  .visitors-map { min-height: 150px; line-height: 0; }
+  .visitors-map > span { position: relative; margin-right: 0 !important; text-align: left; cursor: pointer; }
+  .visitors-map img { animation: none !important; }
+  .visitor-map-fallback { display: block; max-width: 420px; margin: 0 auto; }
+  .visitor-map-fallback img { width: 100%; height: auto; }
+  .visitors-map:has(> span) .visitor-map-fallback { display: none; }
+  .visitors-note { margin: 14px 0 0; color: var(--muted); font-size: .82rem; line-height: 1.6; }
+
+  /* ---------- code ---------- */
+  .code-card { position: relative; margin-top: 6px; }
+  pre {
+    background: var(--code-bg); color: #dbe6f5; padding: 20px 22px; border-radius: var(--radius);
+    overflow-x: auto; font: .85rem/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    margin: 0; box-shadow: var(--shadow);
+  }
+  pre .c { color: #7d8ca3; }
+  .copy-btn {
+    position: absolute; top: 10px; right: 10px;
+    font: 600 .78rem var(--font-body); color: #aebdd4; cursor: pointer;
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16);
+    border-radius: 8px; padding: 5px 12px; transition: background .15s, color .15s;
+  }
+  .copy-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+  code.inline {
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: 5px;
+    padding: 1px 7px; font-size: .86em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  td a code.inline { color: var(--accent); }
+
+  /* ---------- footer ---------- */
+  footer { border-top: 1px solid var(--line); background: var(--bg-soft); padding: 30px 0 44px; color: var(--muted); font-size: .9rem; text-align: center; }
+  footer .brand { font-size: 1rem; display: block; margin-bottom: 8px; }
+
+  /* ---------- lightbox ---------- */
+  .lightbox {
+    position: fixed; inset: 0; z-index: 100; display: none;
+    background: rgba(255,255,255,.97); cursor: zoom-out;
+    padding: 3vh 3vw; overflow: auto;
+  }
+  .lightbox.open { display: flex; align-items: center; justify-content: center; }
+  .lightbox img { max-width: 100%; max-height: 94vh; width: auto; height: auto; box-shadow: 0 12px 60px -18px rgba(22,35,59,.35); border-radius: 8px; }
+  .lightbox .hint { position: fixed; bottom: 14px; left: 0; right: 0; text-align: center; color: var(--muted); font-size: .82rem; }
+
+  /* ---------- reveal ---------- */
+  .reveal { opacity: 0; transform: translateY(14px); transition: opacity .55s ease, transform .55s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .btn, .card { transition: none; }
+  }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 860px) {
+    .cards, .stats { grid-template-columns: 1fr; }
+    .two { grid-template-columns: 1fr; }
+    header.hero { padding: 52px 0 40px; }
+    section { padding: 40px 0 36px; }
+    .nav-links a { padding: 6px 9px; font-size: .85rem; }
+    .fig-card { padding: 12px; }
+    .abstract p { text-align: left; }
+  }
+  @media (max-width: 560px) {
+    nav .wrap { gap: 12px; }
+    .brand span { display: none; }
+    body { font-size: 16px; }
+    .stats { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat { padding: 12px 6px 10px; }
+    .stat .num { font-size: 1.35rem; }
+    .stat .lbl { font-size: .72rem; }
   }
 </style>
 </head>
 <body>
 
-<header class="hero">
+<nav>
   <div class="wrap">
-    <h1><span>CoTAG</span>: Post-Training Visual Autoregressive Models in Native Code Space</h1>
-    <p class="authors">Chao Tang</p>
+    <a class="brand" href="#top"><i></i><span>CoTAG</span></a>
+    <div class="nav-links">
+      <a href="#abstract">Abstract</a>
+      <a href="#method">Method</a>
+      <a href="#results">Results</a>
+      <a href="#qualitative">Qualitative</a>
+      <a href="#cost">Cost</a>
+      <a href="#models">Models</a>
+      <a href="#citation">Citation</a>
+      <a href="#star-history">Stars</a>
+      <a href="#visitors">Visitors</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <div class="kicker">Render-free Post Training for image generation</div>
+    <h1><span class="name">CoTAG</span>: Post-Training Visual Autoregressive Models in Native Code Space</h1>
+    <p class="tagline"><b>Co</b>de-space <b>T</b>raining for <b>A</b>utoregressive <b>G</b>eneration models &mdash; rewards live on the visual codes the policy emits, so the training loop closes without pixel decoding.</p>
+    <p class="authors">
+      <a href="https://github.com/Tangc03">Chao Tang</a><sup>1,2,*</sup><span class="gap"></span>Ye Tian<sup>1,2</sup><span class="gap"></span>Qingyu Shi<sup>1</sup><span class="gap"></span>Yueyi Sun<sup>1</sup><span class="gap"></span>Tian Ye<sup>3</sup><span class="gap"></span>Jianzong Wu<sup>1</sup><span class="gap"></span>Wanggui He<sup>2</sup><span class="gap"></span>Mushui Liu<sup>2</sup><span class="gap"></span>Aixi Zhang<sup>2</sup><span class="gap"></span>Jason Li<sup>4</sup><span class="gap"></span>Hao Jiang<sup>2</sup><span class="gap"></span>Yunhai Tong<sup>1</sup>
+    </p>
+    <p class="affil"><sup>1</sup>Peking University<span class="gap"></span><sup>2</sup>Taobao &amp; Tmall Group of Alibaba<span class="gap"></span><sup>3</sup>The Hong Kong University of Science and Technology (Guangzhou)<span class="gap"></span><sup>4</sup>Nanyang Technological University</p>
+    <p class="fnote"><sup>*</sup>Work done as an intern at Taobao &amp; Tmall Group of Alibaba.</p>
     <div class="links">
-      <a class="btn solid" href="https://github.com/Tangc03/CoTAG">Code</a>
-      <a class="btn" href="https://huggingface.co/Tangc03/CoTAG">Weights</a>
+      <a class="btn" href="https://github.com/Tangc03/CoTAG">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        Code
+      </a>
+      <a class="btn ghost" href="https://huggingface.co/Tangc03/CoTAG">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zM5.2 6.1c.5 0 .9.45.9 1s-.4 1-.9 1-.9-.45-.9-1 .4-1 .9-1zm5.6 0c.5 0 .9.45.9 1s-.4 1-.9 1-.9-.45-.9-1 .4-1 .9-1zM4.4 9.6c.9 1.5 2.2 2.2 3.6 2.2s2.7-.7 3.6-2.2c.2-.3-.1-.6-.4-.5-.9.4-2 .6-3.2.6s-2.3-.2-3.2-.6c-.3-.1-.6.2-.4.5z"/></svg>
+        Weights
+      </a>
+    </div>
+    <div class="chips">
+      <span class="chip"><b>3.9&times;</b> faster per specialist</span>
+      <span class="chip"><b>2.0&times;</b> faster full pipeline</span>
+      <span class="chip gold"><b>5</b> benchmarks improved</span>
+      <span class="chip"><b>0</b> renders during RL</span>
     </div>
   </div>
 </header>
 
+<main>
 <div class="wrap">
 
-  <figure class="teaser">
-    <img src="assets/teaser.png" alt="Teaser: previous post-training renders every rollout for pixel reward models; CoTAG trains with code-space reward models and is faster while improving all benchmarks.">
-    <figcaption><b>Post-training in native code space.</b> Reinforcement learning for image generation conventionally renders every rollout into pixels for a pixel-space reward model. CoTAG defines the reward directly on the visual codes the policy emits, trains faster, and improves every evaluated dimension.</figcaption>
+  <figure class="teaser reveal">
+    <div class="fig-card">
+      <img src="assets/teaser.png" alt="Teaser: previous post-training renders every rollout for pixel reward models; CoTAG trains with code-space reward models and is faster while improving all benchmarks.">
+      <figcaption><b>Post-training in native code space.</b> Reinforcement learning for image generation conventionally renders every rollout into pixels for a pixel-space reward model. CoTAG defines the reward directly on the visual codes the policy emits, trains faster, and improves every evaluated dimension.</figcaption>
+    </div>
   </figure>
 
-  <section id="abstract">
-    <h2>Abstract</h2>
-    <p>Post-training an autoregressive (AR) image generator with reinforcement learning currently requires decoding every sampled rollout into pixels for evaluation by a pixel-space reward model. This rendering step dominates the training loop, requires dedicated serving infrastructure alongside the trainer, and evaluates a stochastic reconstruction rather than the policy's exact output.</p>
-    <p>Since the policy outputs a discrete sequence of visual codes, structurally identical to text tokens, rewards can be defined directly in this space and the training loop closes without pixel decoding. We call the resulting framework <b>CoTAG</b> (<b>Co</b>de-space <b>T</b>raining for <b>A</b>utoregressive <b>G</b>eneration models). We first introduce <b>Code-Space GRPO</b>, which replaces pixel-space evaluators with code-space reward models distilled once from rollout data. Building on the efficiency of code-space training, we further propose <b>Code-Space MOPD</b>, a multi-teacher on-policy distillation pipeline that fuses reward-specific specialists into a single student through per-token distillation.</p>
-    <p>On five benchmarks, Code-Space GRPO matches or surpasses its pixel-space equivalent while fully removing the rendering bottleneck, and Code-Space MOPD delivers balanced gains across all dimensions by distilling three different reward signals directly in the code space.</p>
+  <section id="abstract" class="abstract reveal">
+    <div class="sec-head"><span class="no">01</span><h2>Abstract</h2></div>
+    <p>Post-training an autoregressive (AR) image generator with reinforcement learning currently requires decoding every sampled rollout into pixels for evaluation by a pixel-space reward model. This rendering step dominates the training loop, requires dedicated serving infrastructure alongside the trainer, and evaluates a stochastic reconstruction rather than the policy's exact output. As post-training scales toward industrial deployment, this dependency becomes increasingly restrictive, underscoring the need for a render-free post-training paradigm.</p>
+    <p>To overcome this bottleneck, we leverage the model's native generative interface. Since the policy outputs a discrete sequence of visual codes, structurally identical to text tokens, rewards can be defined directly in this space, closing the training loop without pixel decoding. We term the resulting framework <b>CoTAG</b> (<b>Co</b>de-space <b>T</b>raining for <b>A</b>utoregressive <b>G</b>eneration models). First, we introduce <b>Code-Space GRPO</b>, which replaces pixel-space evaluators with code-space reward models distilled once from rollout data. Our rank-fidelity analysis reveals three key properties that make code-space evaluation uniquely suited for group-relative optimization: rendering-noise elimination, feedback consistency, and a GRPO-complementary error structure. Building on the efficiency of code-space training, we further propose <b>Code-Space MOPD</b>, a multi-teacher on-policy distillation pipeline that fuses reward-specific specialists into a single student via per-token online policy distillation.</p>
+    <p>Experiments on five benchmarks show that Code-Space GRPO matches or surpasses its pixel-space equivalent while fully removing the rendering bottleneck. Meanwhile, Code-Space MOPD delivers balanced gains across all dimensions by distilling three different reward signals directly in the code space.</p>
   </section>
 
-  <section id="method">
-    <h2>Method</h2>
+  <section id="method" class="reveal">
+    <div class="sec-head"><span class="no">02</span><h2>Method</h2></div>
     <figure>
-      <img src="assets/method.png" alt="Method overview: RM distillation, Code-Space GRPO with one specialist per reward, and Code-Space MOPD fusing the specialists into one student.">
-      <figcaption><b>CoTAG overview.</b> (a) Code reward models are distilled from teacher-scored rollouts. (b) Code-Space GRPO trains one specialist per reward with a code reward model as the reward. (c) Code-Space MOPD fuses the specialists into a single student through per-token teacher log-likelihoods.</figcaption>
+      <div class="fig-card">
+        <img src="assets/method.png" alt="Method overview: RM distillation, Code-Space GRPO with one specialist per reward, and Code-Space MOPD fusing the specialists into one student.">
+        <figcaption><b>CoTAG overview.</b> (a) Code reward models are distilled from teacher-scored rollouts. (b) Code-Space GRPO trains one specialist per reward with a code reward model as the reward. (c) Code-Space MOPD fuses the specialists into a single student through per-token teacher log-likelihoods.</figcaption>
+      </div>
     </figure>
     <div class="cards">
       <div class="card">
-        <h3><b>1.</b> RM distillation</h3>
+        <span class="step">1</span>
+        <h3>RM distillation</h3>
         <p>The SFT policy is rolled out, the rollouts are rendered once and scored by an image-space teacher (HPSv2, OCR or GenEval), and a code reward model learns the teacher's within-prompt ranking on <i>(prompt, visual codes)</i> pairs with a ListNet loss.</p>
       </div>
       <div class="card">
-        <h3><b>2.</b> Code-Space GRPO</h3>
+        <span class="step">2</span>
+        <h3>Code-Space GRPO</h3>
         <p>GRPO runs directly on the policy's visual codes, with the code reward model as the reward. No renderer or image-space reward model is called during training, and one specialist is trained per reward.</p>
       </div>
       <div class="card">
-        <h3><b>3.</b> Code-Space MOPD</h3>
+        <span class="step">3</span>
+        <h3>Code-Space MOPD</h3>
         <p>The student samples its own rollouts. Each rollout is scored by the specialist routed from the prompt's domain, and the clipped per-token log-probability gap between teacher and student becomes a dense advantage.</p>
       </div>
     </div>
+
+    <h3>Rank fidelity of code-space rewards</h3>
+    <p>GRPO consumes only the within-group order of rewards, so the right fidelity measure is the within-group Spearman correlation against the renderer-expected pixel score. On a held-out calibration set, the code reward model beats single-decode pixel scoring on every headline metric: repeated decoding flips candidate orderings in most groups, while the deterministic code RM never flips and concentrates 98.0% of its error variance in a prompt-level bias that group normalization cancels exactly.</p>
+    <div class="table-card"><div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Metric</th><th>Pixel (20 decodes)</th><th>Code RM</th><th>Diff</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Spearman &rho;<sub>pg</sub> (rank fidelity)</td><td>0.7484</td><td class="best">0.8876</td><td>+0.1392</td></tr>
+          <tr><td>Advantage sign agreement</td><td>0.8364</td><td class="best">0.9215</td><td>+0.0851</td></tr>
+          <tr><td>Relative advantage error &#8595;</td><td>0.4833</td><td class="best">0.2476</td><td>&minus;0.2357</td></tr>
+          <tr><td>Re-decode ordering flips &#8595;</td><td>68.8%</td><td class="best">0</td><td>&mdash;</td></tr>
+        </tbody>
+      </table>
+    </div></div>
+    <p class="table-note">2,000 held-out prompts with K=4 candidates each; the pixel reference averages 20 fresh decodes per candidate. All paired differences exclude zero under a 95% prompt-level paired bootstrap.</p>
   </section>
 
-  <section id="results">
-    <h2>Results</h2>
+  <section id="results" class="reveal">
+    <div class="sec-head"><span class="no">03</span><h2>Results</h2></div>
 
     <h3>Code-Space GRPO vs. pixel-space GRPO</h3>
-    <div class="scroll">
+    <div class="table-card"><div class="scroll">
       <table>
         <thead>
           <tr><th>Model</th><th>Reward</th><th>Data</th><th>HPSv2 &#8593;</th><th>GenEval &#8593;</th><th>LongText &#8593;</th><th>DPG &#8593;</th><th>OneIG &#8593;</th></tr>
@@ -155,11 +443,27 @@
           <tr class="ours"><td>Code-Space GRPO</td><td>GenEval code RM</td><td>ShareGPT-4o</td><td class="best">0.301<span class="gain">+1.0%</span></td><td class="best">0.841<span class="gain">+3.7%</span></td><td>0.833</td><td class="best">85.47<span class="gain">+1.6%</span></td><td>0.711</td></tr>
         </tbody>
       </table>
-    </div>
+    </div></div>
     <p class="table-note">All code-space methods use the same GRPO hyperparameters as the pixel-space baseline. <b>Bold</b>: better than the paired pixel-space run. <span class="gain">Red</span>: improvement of Code-Space GRPO over the SFT baseline.</p>
 
+    <h3>The specialist matrix</h3>
+    <div class="table-card"><div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Specialist</th><th>HPSv2 &#8593;</th><th>DPG &#8593;</th><th>GenEval &#8593;</th><th>LongText &#8593;</th><th>OneIG &#8593;</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>SFT baseline</td><td>0.298</td><td>84.12</td><td>0.811</td><td>0.859</td><td>0.752</td></tr>
+          <tr><td>HPS specialist</td><td class="best">0.311</td><td class="best">85.49</td><td>0.841</td><td>0.857</td><td>0.752</td></tr>
+          <tr><td>GenEval specialist</td><td>0.295</td><td>84.50</td><td class="best">0.844</td><td>0.829</td><td>0.780</td></tr>
+          <tr><td>OCR specialist</td><td>0.296</td><td>84.66</td><td>0.829</td><td class="best">0.867</td><td class="best">0.830</td></tr>
+        </tbody>
+      </table>
+    </div></div>
+    <p class="table-note">Each specialist is trained with a single code-space reward. <b>Bold</b>: best per column. Every specialist wins on its own dimension but shows mixed results elsewhere &mdash; no single reward improves across the board, which motivates fusing the objectives into one policy.</p>
+
     <h3>Code-Space MOPD</h3>
-    <div class="scroll">
+    <div class="table-card"><div class="scroll">
       <table>
         <thead>
           <tr><th>Method</th><th>HPSv2 &#8593;</th><th>GenEval &#8593;</th><th>LongText &#8593;</th><th>DPG &#8593;</th><th>OneIG &#8593;</th></tr>
@@ -177,15 +481,51 @@
           <tr class="ours"><td>Code-Space MOPD</td><td class="second">0.310<span class="gain">+4.0%</span></td><td class="second">0.834<span class="gain">+2.8%</span></td><td class="best">0.873<span class="gain">+1.6%</span></td><td class="best">85.57<span class="gain">+1.7%</span></td><td class="best">0.812<span class="gain">+8.0%</span></td></tr>
         </tbody>
       </table>
-    </div>
+    </div></div>
     <p class="table-note">All methods use mixed rewards. <b>Bold</b>: best per column. <i>Italic</i>: second best. <span class="gain">Red</span>: improvement of Code-Space MOPD over the SFT baseline.</p>
   </section>
 
-  <section id="cost">
-    <h2>Training cost</h2>
+  <section id="qualitative" class="reveal">
+    <div class="sec-head"><span class="no">04</span><h2>Qualitative results</h2></div>
+    <p class="lead">Evaluation samples from GenEval, DPG, OneIG and LongText. Red text marks the key constraints in each prompt. Across benchmarks, CoTAG follows the prompt more faithfully and renders text better than the other post-training methods. Click the figure to zoom.</p>
+    <figure>
+      <div class="fig-card">
+        <img src="assets/qualitative.jpg" alt="Qualitative comparison: UniAR-SFT, Render GRPO, AR-DPO, BoN-SFT, SeqKD and CoTAG on four benchmark prompts; CoTAG matches object counts, reflections, logo text and long signage text best.">
+        <figcaption><b>Qualitative comparison.</b> Evaluation samples from various benchmarks. CoTAG (right column) preserves the requested object counts, scene details and rendered text where the baselines drift.</figcaption>
+      </div>
+    </figure>
+    <details class="more-qual">
+      <summary>More qualitative results (supplementary)</summary>
+      <div class="qual-stack">
+        <figure>
+          <div class="fig-card">
+            <img loading="lazy" src="assets/qualitative_supp_1.jpg" alt="Additional qualitative comparison page 1 from the benchmark evaluations.">
+            <figcaption><b>More qualitative results</b> from the benchmark evaluations (1/3).</figcaption>
+          </div>
+        </figure>
+        <figure>
+          <div class="fig-card">
+            <img loading="lazy" src="assets/qualitative_supp_2.jpg" alt="Additional qualitative comparison page 2 from the benchmark evaluations.">
+            <figcaption><b>More qualitative results</b> from the benchmark evaluations (2/3).</figcaption>
+          </div>
+        </figure>
+        <figure>
+          <div class="fig-card">
+            <img loading="lazy" src="assets/qualitative_supp_3.jpg" alt="Additional qualitative comparison page 3 from the benchmark evaluations.">
+            <figcaption><b>More qualitative results</b> from the benchmark evaluations (3/3).</figcaption>
+          </div>
+        </figure>
+      </div>
+    </details>
+  </section>
+
+  <section id="cost" class="reveal">
+    <div class="sec-head"><span class="no">05</span><h2>Training cost</h2></div>
     <div class="two">
       <figure>
-        <img src="assets/cost.png" alt="Training time: Render GRPO 283.8 hours versus CoTAG 72.5 hours for a single specialist; Render Mixed GRPO 352.6 hours versus the full CoTAG pipeline 175.7 hours.">
+        <div class="fig-card">
+          <img src="assets/cost.png" alt="Training time: Render GRPO 283.8 hours versus CoTAG 72.5 hours for a single specialist; Render Mixed GRPO 352.6 hours versus the full CoTAG pipeline 175.7 hours.">
+        </div>
       </figure>
       <div>
         <div class="stats">
@@ -193,56 +533,188 @@
           <div class="stat"><span class="num">2.0&times;</span><span class="lbl">faster for the full mixed-reward pipeline</span></div>
           <div class="stat"><span class="num">&lt;3%</span><span class="lbl">of pipeline time spent on MOPD fusion (5 h)</span></div>
         </div>
-        <p>Measured on the production runs with 8 H20 GPUs and 16 rollouts per prompt. The CoTAG numbers include the one-time reward model distillation: 283.8 h for pixel-space GRPO against 72.5 h for code-space training of one HPSv2 specialist, and 352.6 h for pixel-space mixed-reward GRPO against 175.7 h for the complete pipeline.</p>
+        <p class="cost-note">Measured on the production runs with 8 H20 GPUs and 16 rollouts per prompt. The CoTAG numbers include the one-time reward model distillation: 283.8 h for pixel-space GRPO against 72.5 h for code-space training of one HPSv2 specialist, and 352.6 h for pixel-space mixed-reward GRPO against 175.7 h for the complete pipeline.</p>
       </div>
     </div>
-  </section>
 
-  <section id="models">
-    <h2>Released models</h2>
-    <p>The code reward models and specialists are available on <a href="https://huggingface.co/Tangc03/CoTAG">Hugging Face</a> under Apache-2.0. Each specialist is <a href="https://huggingface.co/ShareLab-SII/UniAR-SFT">UniAR-SFT</a> after 16,000 steps of Code-Space GRPO with one code reward model as the reward.</p>
-    <div class="scroll">
+    <h3>Cost by reward domain</h3>
+    <div class="table-card"><div class="scroll">
       <table>
         <thead>
-          <tr><th>Directory</th><th>Model</th><th>Trained with</th><th>Validation Pearson</th></tr>
+          <tr><th>Reward</th><th>RM distill (100 epochs)</th><th>Code-Space GRPO (16,000 steps)</th><th>Total</th></tr>
         </thead>
         <tbody>
-          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/code_rm/hpsv2"><code class="inline">code_rm/hpsv2</code></a></td><td>Code reward model</td><td>HPSv2 teacher</td><td>0.722</td></tr>
-          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/code_rm/ocr"><code class="inline">code_rm/ocr</code></a></td><td>Code reward model</td><td>OCR teacher</td><td>0.953</td></tr>
-          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/code_rm/geneval"><code class="inline">code_rm/geneval</code></a></td><td>Code reward model</td><td>GenEval teacher</td><td>0.215</td></tr>
-          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/specialists/hpsv2"><code class="inline">specialists/hpsv2</code></a></td><td>UniAR policy</td><td><code class="inline">code_rm/hpsv2</code></td><td>&mdash;</td></tr>
-          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/specialists/ocr"><code class="inline">specialists/ocr</code></a></td><td>UniAR policy</td><td><code class="inline">code_rm/ocr</code></td><td>&mdash;</td></tr>
-          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/specialists/geneval"><code class="inline">specialists/geneval</code></a></td><td>UniAR policy</td><td><code class="inline">code_rm/geneval</code></td><td>&mdash;</td></tr>
+          <tr><td>HPS</td><td>22.2 h</td><td>50.3 h</td><td>72.5 h</td></tr>
+          <tr><td>OCR</td><td>4.8 h</td><td>47.1 h</td><td>51.9 h</td></tr>
+          <tr><td>GenEval</td><td>1.5 h</td><td>44.8 h</td><td>46.3 h</td></tr>
         </tbody>
       </table>
-    </div>
-    <p class="table-note">Validation Pearson is the correlation between the code reward model and its teacher reward on a 5% held-out split.</p>
+    </div></div>
+    <p class="table-note">The shared GRPO loop dominates the specialist stage and varies little across domains, while RM distillation scales with the amount of labeled rollout data. Adding a new reward domain therefore costs a predictable &asymp;50 h, independent of how many domains already participate.</p>
   </section>
 
-  <section id="code">
-    <h2>Getting started</h2>
-    <p>The <a href="https://github.com/Tangc03/CoTAG">repository</a> contains the full pipeline: collecting teacher data, training a code reward model, Code-Space GRPO and Code-Space MOPD. The three training steps each start with one script.</p>
-<pre><span class="c"># 1. Train a code reward model (ListNet)</span>
-MANIFEST=outputs/teacher_data/hpsv2/manifest.jsonl TOKENIZER_PATH=/PATH/TO/UniAR-SFT \
-OUTPUT_DIR=outputs/code_rm/hpsv2 bash scripts/train_code_rm.sh
+  <section id="models" class="reveal">
+    <div class="sec-head"><span class="no">06</span><h2>Released models</h2></div>
+    <p>The code reward models and specialists are available on <a href="https://huggingface.co/Tangc03/CoTAG">Hugging Face</a> under Apache-2.0. Each specialist is <a href="https://huggingface.co/ShareLab-SII/UniAR-SFT">UniAR-SFT</a> after 16,000 steps of Code-Space GRPO with one code reward model as the reward.</p>
+    <div class="table-card"><div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Directory</th><th>Model</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/code_rm/hpsv2"><code class="inline">code_rm/hpsv2</code></a></td><td>Code reward model</td></tr>
+          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/code_rm/ocr"><code class="inline">code_rm/ocr</code></a></td><td>Code reward model</td></tr>
+          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/code_rm/geneval"><code class="inline">code_rm/geneval</code></a></td><td>Code reward model</td></tr>
+          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/specialists/hpsv2"><code class="inline">specialists/hpsv2</code></a></td><td>UniAR policy</td></tr>
+          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/specialists/ocr"><code class="inline">specialists/ocr</code></a></td><td>UniAR policy</td></tr>
+          <tr><td><a href="https://huggingface.co/Tangc03/CoTAG/tree/main/specialists/geneval"><code class="inline">specialists/geneval</code></a></td><td>UniAR policy</td></tr>
+        </tbody>
+      </table>
+    </div></div>
+  </section>
 
-<span class="c"># 2. Code-Space GRPO with the code reward model</span>
-REWARD_MODE=renderfree MODEL_PATH=/PATH/TO/UniAR-SFT DATA_PATH=/PATH/TO/prompts.jsonl \
-TOKEN_REWARD_MODEL_PATH=outputs/code_rm/hpsv2 OUTPUT_DIR=outputs/grpo/hpsv2 bash scripts/train_policy.sh
+  <section id="citation" class="reveal">
+    <div class="sec-head"><span class="no">07</span><h2>Citation</h2></div>
+    <p>If you find CoTAG useful in your research, please cite:</p>
+    <div class="code-card">
+      <button class="copy-btn" type="button" aria-label="Copy BibTeX">Copy</button>
+<pre>@misc{tang2026cotag,
+  title        = {CoTAG: Post-Training Visual Autoregressive Models in Native Code Space},
+  author       = {Tang, Chao and Tian, Ye and Shi, Qingyu and Sun, Yueyi and Ye, Tian and
+                  Wu, Jianzong and He, Wanggui and Liu, Mushui and Zhang, Aixi and
+                  Li, Jason and Jiang, Hao and Tong, Yunhai},
+  year         = {2026},
+  howpublished = {\url{https://github.com/Tangc03/CoTAG}}
+}</pre>
+    </div>
+  </section>
 
-<span class="c"># 3. Code-Space MOPD with the three specialists as teachers</span>
-REWARD_MODE=opd MODEL_PATH=/PATH/TO/UniAR-SFT DATA_PATH=/PATH/TO/prompts.jsonl \
-OPD_TEACHERS_FILE=configs/mopd_teachers.json MAX_STEPS=1000 OUTPUT_DIR=outputs/mopd bash scripts/train_policy.sh</pre>
+  <section id="star-history" class="reveal">
+    <div class="sec-head"><span class="no">08</span><h2>Star History</h2></div>
+    <figure>
+      <div class="star-card">
+        <a href="https://star-history.com/#Tangc03/CoTAG&amp;Date" target="_blank" rel="noopener noreferrer">
+          <img src="https://api.star-history.com/svg?repos=Tangc03/CoTAG&amp;type=Date" alt="Star history chart of the Tangc03/CoTAG repository" loading="lazy">
+        </a>
+        <figcaption><b>GitHub stars over time.</b> If you find CoTAG useful, consider giving the <a href="https://github.com/Tangc03/CoTAG">repository</a> a star.</figcaption>
+      </div>
+    </figure>
+  </section>
+
+  <section id="visitors" class="reveal">
+    <div class="sec-head"><span class="no">09</span><h2>Visitors</h2></div>
+    <div class="visitors-card">
+      <div class="visitors-count">
+        <span id="busuanzi_container_page_pv" aria-live="polite">Page views: <span id="busuanzi_value_page_pv">&mdash;</span></span>
+        <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+      </div>
+      <div class="visitors-map">
+        <a class="visitor-map-fallback" href="https://whos.amung.us/stats/tmytx9p2rk/" target="_blank" rel="noopener noreferrer"><img src="https://widgets.amung.us/mapbacks/classic.jpg" alt="World map of live visitors" width="420" height="210"></a>
+        <script id="_waucotag">
+          var _wau = _wau || [];
+          var visitorMapWidth = Math.floor(Math.min(420, document.currentScript.parentElement.clientWidth));
+          _wau.push(["map", "tmytx9p2rk", "cotag", visitorMapWidth, Math.round(visitorMapWidth / 2), "classic", "default-blue"]);
+        </script>
+        <script async src="https://waust.at/m.js"></script>
+      </div>
+      <p class="visitors-note">Page views and live map count visits to this page only &middot; powered by <a href="https://busuanzi.ibruce.info/" target="_blank" rel="noopener noreferrer">busuanzi</a> and <a href="https://whos.amung.us/stats/tmytx9p2rk/" target="_blank" rel="noopener noreferrer">whos.amung.us</a>.</p>
+      <noscript><p class="visitors-note"><a href="https://whos.amung.us/stats/tmytx9p2rk/">View visitor map</a></p></noscript>
+    </div>
   </section>
 
 </div>
+</main>
 
 <footer>
   <div class="wrap">
+    <span class="brand"><i></i>CoTAG</span>
     Code and weights are released under the <a href="https://github.com/Tangc03/CoTAG/blob/main/LICENSE">Apache License 2.0</a>.
     CoTAG builds on <a href="https://github.com/ShareLab-SII/UniAR">UniAR</a> and <a href="https://github.com/huggingface/trl">TRL</a>.
   </div>
 </footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-label="Enlarged figure">
+  <img src="" alt="">
+  <div class="hint">Click anywhere or press Esc to close</div>
+</div>
+
+<script>
+(function () {
+  // Scroll reveal
+  var revealEls = document.querySelectorAll('.reveal');
+  if ('IntersectionObserver' in window) {
+    var ro = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('in'); ro.unobserve(e.target); }
+      });
+    }, { threshold: 0.06 });
+    revealEls.forEach(function (el) { ro.observe(el); });
+  } else {
+    revealEls.forEach(function (el) { el.classList.add('in'); });
+  }
+
+  // Scrollspy for nav
+  var links = Array.prototype.slice.call(document.querySelectorAll('.nav-links a'));
+  var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+  function setActive(id) {
+    links.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + id); });
+  }
+  if ('IntersectionObserver' in window) {
+    var so = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) setActive(e.target.id); });
+    }, { rootMargin: '-30% 0px -60% 0px' });
+    sections.forEach(function (s) { if (s) so.observe(s); });
+  }
+
+  // Copy buttons (one per code card)
+  document.querySelectorAll('.code-card').forEach(function (card) {
+    var btn = card.querySelector('.copy-btn');
+    var pre = card.querySelector('pre');
+    if (!btn || !pre) return;
+    btn.addEventListener('click', function () {
+      var text = pre.innerText;
+      function done() {
+        btn.textContent = 'Copied!';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done);
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+    });
+  });
+
+  // Lightbox for figures
+  var lb = document.getElementById('lightbox');
+  var lbImg = lb.querySelector('img');
+  document.querySelectorAll('.fig-card img').forEach(function (img) {
+    img.addEventListener('click', function () {
+      lbImg.src = img.src; lbImg.alt = img.alt;
+      lb.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    });
+  });
+  function closeLb() { lb.classList.remove('open'); document.body.style.overflow = ''; }
+  lb.addEventListener('click', closeLb);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLb(); });
+
+  // Star chart graceful fallback if the external SVG cannot load
+  var starImg = document.querySelector('.star-card img');
+  if (starImg) {
+    starImg.addEventListener('error', function () {
+      var p = document.createElement('p');
+      p.className = 'visitors-note';
+      p.style.margin = '0 0 10px';
+      p.innerHTML = 'Chart could not be loaded here &mdash; <a href="https://star-history.com/#Tangc03/CoTAG&amp;Date" target="_blank" rel="noopener noreferrer">view the star history on star-history.com</a>.';
+      starImg.replaceWith(p);
+    });
+  }
+})();
+</script>
 
 </body>
 </html>
